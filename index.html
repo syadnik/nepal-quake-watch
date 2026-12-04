@@ -29,7 +29,13 @@
     .event-card { border-left: 3px solid #d62828; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 13px; }
     .event-card .row { margin: 4px 0; }
     @media (max-width: 700px) {
-      #infoDiv { width: auto; height: 48%; top: auto; bottom: 5px; left: 5px; right: 5px; }
+      /* NEW (Project 5): phone layout, a taller map and a smaller collapsible bottom panel */
+      header.intro { padding: 12px 14px 8px; }
+      header.intro h1 { font-size: 1.25rem; }
+      header.intro p { font-size: 0.85rem; }
+      arcgis-map { height: 82vh; }
+      #infoDiv { width: auto; height: 42%; top: auto; bottom: 5px; left: 5px; right: 5px; }
+      #resultsDiv { max-height: 20vh; }
     }
   </style>
 </head>
@@ -46,6 +52,7 @@
       (<a href="https://www.usgs.gov/programs/landslide-hazards/science/2026-nepal-debris-avalanche-and-flash-flood" target="_blank" rel="noopener">USGS event page</a>).
       I started from Esri's "GeoJSONLayer with dynamic URL" sample and changed the study area, basemap, symbols, and filters,
       then added a dashboard, a proximity tool, a Nepal boundary layer, the event highlights, and a basemap toggle.
+      For Project 5 I deployed it to the cloud (Vercel) and added a collapsible, touch-friendly phone layout and a live rainfall check for any point you click.
     </p>
   </header>
 
@@ -58,7 +65,8 @@
     <!-- Component I added (Step 4): Basemap Toggle -->
     <arcgis-basemap-toggle slot="bottom-left" next-basemap="satellite"></arcgis-basemap-toggle>
 
-    <calcite-panel id="infoDiv" class="calcite-mode-dark">
+    <!-- NEW (Project 5): "collapsible" adds a collapse button so phone users can reveal the map -->
+    <calcite-panel id="infoDiv" class="calcite-mode-dark" collapsible>
       <h3 class="heading" slot="header-content">Nepal Seismic Monitor</h3>
       <div style="padding: 5px">
         <div id="lastUpdated" class="note">Loading live data…</div>
@@ -104,12 +112,14 @@
           <calcite-label layout="inline"><calcite-radio-button value="200"></calcite-radio-button>200 km</calcite-label>
         </calcite-radio-button-group>
         <div class="analysis" id="analysisResult">Click anywhere on the map to screen nearby seismic activity.</div>
+        <!-- NEW (Project 5): live rainfall for the clicked point -->
+        <div class="analysis" id="rainResult">Click the map to also see recent and forecast rainfall at that spot.</div>
 
         <p class="heading" id="resultsHeading"></p>
         <div id="resultsDiv"><calcite-list id="results"></calcite-list></div>
 
         <div class="note">
-          Data: USGS Earthquake Catalog (live). Boundary: Esri World Countries.
+          Data: USGS Earthquake Catalog (live). Boundary: Esri World Countries. Rainfall: Open-Meteo.
         </div>
       </div>
     </calcite-panel>
@@ -208,6 +218,18 @@
     await viewElement.viewOnReady();
     viewElement.map.addMany([nepalOutline, quakeLayer, spotlightLayer, analysisLayer]);
     if (window.innerWidth > 700) viewElement.padding.right = 370;
+
+    // ---------- NEW (Project 5): phone-friendly panel ----------
+    const infoDiv = document.getElementById("infoDiv");
+    const onPhone = window.innerWidth <= 700;
+    const fitPanel = () => { infoDiv.style.height = infoDiv.collapsed ? "auto" : ""; };
+    if (onPhone) {
+      infoDiv.collapsed = true;   // start with the map visible; tap the header to open filters
+      document.querySelectorAll("calcite-radio-button-group, calcite-button")
+        .forEach((el) => { el.scale = "m"; });   // larger touch targets
+    }
+    infoDiv.addEventListener("calcitePanelToggle", fitPanel);
+    fitPanel();
 
     await quakeLayer.load();
     quakeLayer.on("refresh", updateDashboard);
@@ -342,9 +364,36 @@
       return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
     }
 
+    // ---------- NEW (Project 5): live rainfall for a clicked point (Open-Meteo, no key) ----------
+    async function showRain(lat, lon) {
+      const out = document.getElementById("rainResult");
+      out.textContent = "Checking rainfall…";
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
+                    `&hourly=precipitation&past_days=1&forecast_days=2&timezone=GMT`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Open-Meteo returned ${res.status}`);
+        const { hourly } = await res.json();
+        const now = Date.now();
+        let past = 0, next = 0;
+        hourly.time.forEach((t, i) => {
+          const ms = Date.parse(t + "Z");
+          const mm = hourly.precipitation[i] ?? 0;
+          if (ms > now - 864e5 && ms <= now) past += mm;
+          else if (ms > now && ms <= now + 864e5) next += mm;
+        });
+        out.innerHTML = `<b>Rainfall here:</b> ${past.toFixed(1)} mm in the past 24 h, ${next.toFixed(1)} mm forecast for the next 24 h. ` +
+                        `<span class="note">Rain is one common trigger for landslides and flash floods.</span>`;
+      } catch (err) {
+        console.error(err);
+        out.textContent = "Rainfall data is unavailable right now.";
+      }
+    }
+
     // ---------- Proximity analysis (click-to-screen) ----------
     viewElement.addEventListener("arcgisViewClick", async (event) => {
       const point = event.detail.mapPoint;
+      showRain(point.latitude, point.longitude);   // NEW (Project 5)
       const circle = new Circle({
         center: point, radius: state.radiusKm, radiusUnit: "kilometers", geodesic: true
       });
