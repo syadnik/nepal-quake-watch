@@ -28,6 +28,12 @@
     .analysis { background: rgba(0,200,255,0.1); border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 13px; }
     .event-card { border-left: 3px solid #d62828; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 13px; }
     .event-card .row { margin: 4px 0; }
+    /* NEW (Project 5): tidier tabbed panel */
+    [hidden] { display: none !important; }
+    calcite-tab { padding-top: 8px; }
+    .hint { border: 1px dashed rgba(255,255,255,.3); border-radius: 8px; padding: 14px; text-align: center; font-size: 13px; opacity: .85; margin: 10px 0; }
+    .stats.two { grid-template-columns: repeat(2, 1fr); }
+    .live { font-size: 11px; opacity: .7; padding: 2px 0 6px; }
     @media (max-width: 700px) {
       /* NEW (Project 5): phone layout, a taller map and a smaller collapsible bottom panel */
       header.intro { padding: 12px 14px 8px; }
@@ -47,12 +53,12 @@
       This map tracks live earthquakes in and around Nepal using the
       <a href="https://earthquake.usgs.gov/fdsnws/event/1/" target="_blank" rel="noopener">USGS Earthquake Catalog API</a>,
       with markers sized and colored by magnitude and filters for time window and magnitude.
-      You can click anywhere to count nearby events, switch to satellite imagery, and zoom to the two seismic signals
+      Use the Inspect tab to click anywhere and see nearby events and rainfall, switch to satellite imagery, and zoom to the two seismic signals
       recorded for the 26 August 2026 Langtang debris avalanche and flash flood, which is why I chose Nepal as my study area
       (<a href="https://www.usgs.gov/programs/landslide-hazards/science/2026-nepal-debris-avalanche-and-flash-flood" target="_blank" rel="noopener">USGS event page</a>).
       I started from Esri's "GeoJSONLayer with dynamic URL" sample and changed the study area, basemap, symbols, and filters,
       then added a dashboard, a proximity tool, a Nepal boundary layer, the event highlights, and a basemap toggle.
-      For Project 5 I deployed it to the cloud (Vercel) and added a collapsible, touch-friendly phone layout and a live rainfall check for any point you click.
+      For Project 5 I deployed it to the cloud (Vercel) and reorganized the panel into tabs, added a collapsible, touch-friendly phone layout, and added a live rainfall check for any spot you inspect.
     </p>
   </header>
 
@@ -65,68 +71,93 @@
     <!-- Component I added (Step 4): Basemap Toggle -->
     <arcgis-basemap-toggle slot="bottom-left" next-basemap="satellite"></arcgis-basemap-toggle>
 
-    <!-- NEW (Project 5): "collapsible" adds a collapse button so phone users can reveal the map -->
+    <!-- NEW (Project 5): tabs keep each task on its own screen; "collapsible" lets phone users reveal the map -->
     <calcite-panel id="infoDiv" class="calcite-mode-dark" collapsible>
       <h3 class="heading" slot="header-content">Nepal Seismic Monitor</h3>
-      <div style="padding: 5px">
-        <div id="lastUpdated" class="note">Loading live data…</div>
+      <calcite-tabs layout="center" scale="s">
+        <calcite-tab-nav slot="title-group">
+          <calcite-tab-title selected>Quakes</calcite-tab-title>
+          <calcite-tab-title id="tabInspect">Inspect</calcite-tab-title>
+          <calcite-tab-title>Event</calcite-tab-title>
+        </calcite-tab-nav>
 
-        <calcite-label><b>Time window</b></calcite-label>
-        <calcite-radio-button-group name="time" layout="horizontal" id="selectTime" scale="s">
-          <calcite-label layout="inline"><calcite-radio-button value="7"></calcite-radio-button>7 days</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="30"></calcite-radio-button>30 days</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="365" checked></calcite-radio-button>1 year</calcite-label>
-        </calcite-radio-button-group>
+        <calcite-tab selected>
+          <div style="padding: 5px">
+            <div id="lastUpdated" class="live">Loading live data…</div>
 
-        <calcite-label><b>Minimum magnitude</b></calcite-label>
-        <calcite-radio-button-group name="mag" layout="horizontal" id="selectMag" scale="s">
-          <calcite-label layout="inline"><calcite-radio-button value="4.0" checked></calcite-radio-button>4.0+</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="4.5"></calcite-radio-button>4.5+</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="5.0"></calcite-radio-button>5.0+</calcite-label>
-        </calcite-radio-button-group>
+            <calcite-label><b>Time window</b></calcite-label>
+            <calcite-radio-button-group name="time" layout="horizontal" id="selectTime" scale="s">
+              <calcite-label layout="inline"><calcite-radio-button value="7"></calcite-radio-button>7 days</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="30"></calcite-radio-button>30 days</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="365" checked></calcite-radio-button>1 year</calcite-label>
+            </calcite-radio-button-group>
 
-        <div class="stats">
-          <div class="stat"><div class="label">EVENTS</div><div class="value" id="statCount">–</div><div class="sub">in window</div></div>
-          <div class="stat"><div class="label">STRONGEST</div><div class="value" id="statMax">–</div><div class="sub" id="statMaxPlace"></div></div>
-          <div class="stat"><div class="label">LATEST</div><div class="value" id="statLatest">–</div><div class="sub" id="statLatestPlace"></div></div>
-        </div>
+            <calcite-label><b>Minimum magnitude</b></calcite-label>
+            <calcite-radio-button-group name="mag" layout="horizontal" id="selectMag" scale="s">
+              <calcite-label layout="inline"><calcite-radio-button value="4.0" checked></calcite-radio-button>4.0+</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="4.5"></calcite-radio-button>4.5+</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="5.0"></calcite-radio-button>5.0+</calcite-label>
+            </calcite-radio-button-group>
 
-        <!-- Event spotlight: Aug 26, 2026 debris avalanche and flash flood -->
-        <div class="event-card">
-          <b>26 Aug 2026 Langtang debris avalanche &amp; flash flood</b>
-          <div id="eventInfo" class="row">Loading USGS event records…</div>
-          <div class="row">
-            <calcite-button id="zoomEvent" scale="s" appearance="outline" disabled>Zoom to event</calcite-button>
+            <div class="stats">
+              <div class="stat"><div class="label">EVENTS</div><div class="value" id="statCount">–</div><div class="sub">in window</div></div>
+              <div class="stat"><div class="label">STRONGEST</div><div class="value" id="statMax">–</div><div class="sub" id="statMaxPlace"></div></div>
+              <div class="stat"><div class="label">LATEST</div><div class="value" id="statLatest">–</div><div class="sub" id="statLatestPlace"></div></div>
+            </div>
+
+            <p class="heading" id="resultsHeading"></p>
+            <div id="resultsDiv"><calcite-list id="results"></calcite-list></div>
           </div>
-          <div class="note">
-            ◆ Red diamonds: seismic signals USGS linked to the event. Dashed red ring: 100 km straight-line
-            reference (the reported flow path followed river channels). Information from the
-            <a href="https://www.usgs.gov/programs/landslide-hazards/science/2026-nepal-debris-avalanche-and-flash-flood" target="_blank" rel="noopener">USGS Landslide Hazards Program</a>.
+        </calcite-tab>
+
+        <calcite-tab>
+          <div style="padding: 5px">
+            <calcite-label><b>Search radius</b></calcite-label>
+            <calcite-radio-button-group name="radius" layout="horizontal" id="selectRadius" scale="s">
+              <calcite-label layout="inline"><calcite-radio-button value="50"></calcite-radio-button>50 km</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="100" checked></calcite-radio-button>100 km</calcite-label>
+              <calcite-label layout="inline"><calcite-radio-button value="200"></calcite-radio-button>200 km</calcite-label>
+            </calcite-radio-button-group>
+
+            <div id="inspectHint" class="hint">Tap anywhere on the map to see nearby earthquakes and rainfall for that spot.</div>
+
+            <div id="inspectResult" hidden>
+              <div class="stats two">
+                <div class="stat"><div class="label">EARTHQUAKES</div><div class="value" id="statNear">–</div><div class="sub" id="statNearSub"></div></div>
+                <div class="stat"><div class="label">STRONGEST</div><div class="value" id="statNearMax">–</div><div class="sub" id="statNearMaxPlace"></div></div>
+                <div class="stat"><div class="label">RAINFALL</div><div class="value" id="statRainPast">–</div><div class="sub">past 24 h</div></div>
+                <div class="stat"><div class="label">RAINFALL</div><div class="value" id="statRainNext">–</div><div class="sub">next 24 h forecast</div></div>
+              </div>
+              <div class="note" id="rainNote">Rain is one common trigger for landslides and flash floods.</div>
+              <calcite-button id="clearInspect" scale="s" appearance="outline">Clear</calcite-button>
+            </div>
           </div>
-        </div>
+        </calcite-tab>
 
-        <calcite-label><b>Proximity analysis:</b> click the map, then see events within</calcite-label>
-        <calcite-radio-button-group name="radius" layout="horizontal" id="selectRadius" scale="s">
-          <calcite-label layout="inline"><calcite-radio-button value="50"></calcite-radio-button>50 km</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="100" checked></calcite-radio-button>100 km</calcite-label>
-          <calcite-label layout="inline"><calcite-radio-button value="200"></calcite-radio-button>200 km</calcite-label>
-        </calcite-radio-button-group>
-        <div class="analysis" id="analysisResult">Click anywhere on the map to screen nearby seismic activity.</div>
-        <!-- NEW (Project 5): live rainfall for the clicked point -->
-        <div class="analysis" id="rainResult">Click the map to also see recent and forecast rainfall at that spot.</div>
-
-        <p class="heading" id="resultsHeading"></p>
-        <div id="resultsDiv"><calcite-list id="results"></calcite-list></div>
-
-        <div class="note">
-          Data: USGS Earthquake Catalog (live). Boundary: Esri World Countries. Rainfall: Open-Meteo.
-        </div>
-      </div>
+        <calcite-tab>
+          <div style="padding: 5px">
+            <!-- Event spotlight: Aug 26, 2026 debris avalanche and flash flood -->
+            <div class="event-card">
+              <b>26 Aug 2026 Langtang debris avalanche &amp; flash flood</b>
+              <div id="eventInfo" class="row">Loading USGS event records…</div>
+              <div class="row">
+                <calcite-button id="zoomEvent" scale="s" appearance="outline" disabled>Zoom to event</calcite-button>
+              </div>
+              <div class="note">
+                ◆ Red diamonds: seismic signals USGS linked to the event. Dashed red ring: 100 km straight-line
+                reference (the reported flow path followed river channels). Information from the
+                <a href="https://www.usgs.gov/programs/landslide-hazards/science/2026-nepal-debris-avalanche-and-flash-flood" target="_blank" rel="noopener">USGS Landslide Hazards Program</a>.
+              </div>
+            </div>
+          </div>
+        </calcite-tab>
+      </calcite-tabs>
     </calcite-panel>
   </arcgis-map>
 
   <footer class="caveat">
     <strong>Please note:</strong> The event information is preliminary, and this is a student project, not an official warning tool.
+    <div class="note" style="padding: 6px 0 0">Data: USGS Earthquake Catalog (live) · Boundary: Esri World Countries · Rainfall: Open-Meteo.</div>
   </footer>
 
   <script type="module">
@@ -225,7 +256,7 @@
     const fitPanel = () => { infoDiv.style.height = infoDiv.collapsed ? "auto" : ""; };
     if (onPhone) {
       infoDiv.collapsed = true;   // start with the map visible; tap the header to open filters
-      document.querySelectorAll("calcite-radio-button-group, calcite-button")
+      document.querySelectorAll("calcite-radio-button-group, calcite-button, calcite-tabs")
         .forEach((el) => { el.scale = "m"; });   // larger touch targets
     }
     infoDiv.addEventListener("calcitePanelToggle", fitPanel);
@@ -313,6 +344,7 @@
     });
     selectRadius.addEventListener("calciteRadioButtonGroupChange", () => {
       state.radiusKm = Number(selectRadius.selectedItem.value);
+      if (lastPoint) inspectQuakes(lastPoint);
     });
 
     function applyFilters() {
@@ -340,7 +372,7 @@
       document.getElementById("statLatest").textContent = byTime.length ? timeAgo(byTime[0].attributes.time) : "–";
       document.getElementById("statLatestPlace").textContent = byTime.length ? `M ${byTime[0].attributes.mag}` : "";
       document.getElementById("lastUpdated").textContent =
-        `● LIVE · refreshed ${new Date().toLocaleTimeString()} · auto-updates every ${REFRESH_MINUTES} min`;
+        `● Live · updated ${new Date().toLocaleTimeString()}`;
 
       const list = document.getElementById("results");
       list.textContent = "";
@@ -364,10 +396,41 @@
       return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`;
     }
 
-    // ---------- NEW (Project 5): live rainfall for a clicked point (Open-Meteo, no key) ----------
+    // ---------- NEW (Project 5): Inspect a spot = nearby quakes + live rainfall (Open-Meteo, no key) ----------
+    const inspectTab = document.getElementById("tabInspect");
+    const inspectHint = document.getElementById("inspectHint");
+    const inspectResult = document.getElementById("inspectResult");
+    const setText = (id, v) => { document.getElementById(id).textContent = v; };
+    let lastPoint = null;
+
+    async function inspectQuakes(point) {
+      const circle = new Circle({ center: point, radius: state.radiusKm, radiusUnit: "kilometers", geodesic: true });
+      analysisLayer.removeAll();
+      analysisLayer.add(new Graphic({
+        geometry: circle,
+        symbol: { type: "simple-fill", color: [0, 200, 255, 0.1], outline: { color: [0, 200, 255, 1], width: 1.5, style: "dash" } }
+      }));
+      const q = quakeLayer.createQuery();
+      q.geometry = circle;
+      q.spatialRelationship = "intersects";
+      q.outFields = ["mag", "place"];
+      q.returnGeometry = false;
+      const { features } = await quakeLayer.queryFeatures(q);
+      setText("statNear", features.length);
+      setText("statNearSub", `within ${state.radiusKm} km · M${state.minMag}+`);
+      if (features.length) {
+        const top = features.reduce((a, b) => (b.attributes.mag > a.attributes.mag ? b : a));
+        setText("statNearMax", `M ${top.attributes.mag}`);
+        setText("statNearMaxPlace", top.attributes.place);
+      } else {
+        setText("statNearMax", "–");
+        setText("statNearMaxPlace", "none found");
+      }
+    }
+
     async function showRain(lat, lon) {
-      const out = document.getElementById("rainResult");
-      out.textContent = "Checking rainfall…";
+      setText("statRainPast", "…");
+      setText("statRainNext", "…");
       try {
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
                     `&hourly=precipitation&past_days=1&forecast_days=2&timezone=GMT`;
@@ -382,45 +445,34 @@
           if (ms > now - 864e5 && ms <= now) past += mm;
           else if (ms > now && ms <= now + 864e5) next += mm;
         });
-        out.innerHTML = `<b>Rainfall here:</b> ${past.toFixed(1)} mm in the past 24 h, ${next.toFixed(1)} mm forecast for the next 24 h. ` +
-                        `<span class="note">Rain is one common trigger for landslides and flash floods.</span>`;
+        setText("statRainPast", `${past.toFixed(0)} mm`);
+        setText("statRainNext", `${next.toFixed(0)} mm`);
+        setText("rainNote", "Rain is one common trigger for landslides and flash floods.");
       } catch (err) {
         console.error(err);
-        out.textContent = "Rainfall data is unavailable right now.";
+        setText("statRainPast", "–");
+        setText("statRainNext", "–");
+        setText("rainNote", "Rainfall data is unavailable right now.");
       }
     }
 
-    // ---------- Proximity analysis (click-to-screen) ----------
-    viewElement.addEventListener("arcgisViewClick", async (event) => {
-      const point = event.detail.mapPoint;
-      showRain(point.latitude, point.longitude);   // NEW (Project 5)
-      const circle = new Circle({
-        center: point, radius: state.radiusKm, radiusUnit: "kilometers", geodesic: true
-      });
+    // Only inspect when the Inspect tab is open; on other tabs a click just opens normal pop-ups
+    viewElement.addEventListener("arcgisViewClick", (event) => {
+      if (!inspectTab.selected) return;
+      lastPoint = event.detail.mapPoint;
+      inspectHint.hidden = true;
+      inspectResult.hidden = false;
+      inspectQuakes(lastPoint);
+      showRain(lastPoint.latitude, lastPoint.longitude);
+    });
 
+    document.getElementById("clearInspect").addEventListener("click", () => {
+      lastPoint = null;
       analysisLayer.removeAll();
-      analysisLayer.add(new Graphic({
-        geometry: circle,
-        symbol: { type: "simple-fill", color: [0, 200, 255, 0.1], outline: { color: [0, 200, 255, 1], width: 1.5, style: "dash" } }
-      }));
-
-      const q = quakeLayer.createQuery();
-      q.geometry = circle;
-      q.spatialRelationship = "intersects";
-      q.outFields = ["mag", "place", "time"];
-      q.returnGeometry = false;
-      const { features } = await quakeLayer.queryFeatures(q);
-
-      const out = document.getElementById("analysisResult");
-      if (!features.length) {
-        out.textContent = `No M${state.minMag}+ events within ${state.radiusKm} km in the selected window.`;
-        return;
-      }
-      const strongest = features.reduce((a, b) => (b.attributes.mag > a.attributes.mag ? b : a));
-      out.textContent =
-        `${features.length} event${features.length > 1 ? "s" : ""} within ${state.radiusKm} km. ` +
-        `Strongest: M ${strongest.attributes.mag}, ${strongest.attributes.place}.`;
+      inspectResult.hidden = true;
+      inspectHint.hidden = false;
     });
   </script>
 </body>
 </html>
+
